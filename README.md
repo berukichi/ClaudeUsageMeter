@@ -45,7 +45,7 @@ QuickSlot・Kotoha・TrayAudioMixer と同じ決まり(`docs/taskbar-order.md`)�
 
 ## 入れかた(配布の zip)
 
-1. `ClaudeUsageMeter-<版>-win-x64.zip`(ARM の PC は `win-arm64`)をダウンロードする。
+1. [リリース](https://github.com/berukichi/ClaudeUsageMeter/releases/latest)から `ClaudeUsageMeter-win-x64.zip`(ARM の PC は `ClaudeUsageMeter-win-arm64.zip`)をダウンロードする。
 2. zip を右クリック → プロパティ → 「許可する」にチェック → OK(しないと、展開した exe を開くたびに警告が出ることがある)。
 3. 好きな場所(例: `%LocalAppData%\Programs`)に展開し、`ClaudeUsageMeter\ClaudeUsageMeter.exe` を開く。
 4. 署名していないので、初回は「Windows によって PC が保護されました」が出ることがある。「詳細情報」→「実行」で開く。
