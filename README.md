@@ -69,4 +69,4 @@ Windows 11 が必要(WebView2 ランタイムは Windows 11 に入っている)�
 
 - 手元で: `dotnet build ClaudeUsageMeter.slnx -p:Platform=x64`(Visual Studio でも開ける)。
 - 配布用の zip: `powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1`(`-Arch arm64` も)→ `dist\`。
-- GitHub Actions(`.github/workflows/build.yml`): push ごとにビルドとテストをし、zip を成果物に置く。`v1.0.0` のようなタグを push すると、zip をリリースに載せる。
+- GitHub Actions(`.github/workflows/build.yml`): push ごとにビルドとテストをし、zip を成果物に置く。GitHub でリリースを公開する(Releases → Draft a new release → タグ `v1.0.0` など → Publish release)か、`v` で始まるタグを push すると、10 分ほどで zip がリリースに載る。
