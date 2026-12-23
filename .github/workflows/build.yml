@@ -17,7 +17,7 @@ permissions:
 
 # リリースを公開するとタグの push とリリースの両方で動くので、同じタグの実行は1つずつ順に。
 concurrency:
-  group: build-${{ github.event.release.tag_name || github.ref }}
+  group: build-${{ github.event.release.tag_name || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
