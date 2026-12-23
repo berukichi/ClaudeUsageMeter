@@ -1,0 +1,46 @@
+# Windows でビルドとテストをし、配布用の zip を作る。
+# v で始まるタグ(例: v1.0.0)を push すると、その zip を GitHub のリリースに載せる。
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test tests/ClaudeUsageMeter.Tests -c Release
+
+      - name: Build zip (x64)
+        shell: pwsh
+        run: ./scripts/build-release.ps1 -Arch x64
+
+      - name: Build zip (arm64)
+        shell: pwsh
+        run: ./scripts/build-release.ps1 -Arch arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeUsageMeter
+          path: dist/*.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist/*.zip).FullName --title "Claude Usage Meter $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file docs/release-notes.md

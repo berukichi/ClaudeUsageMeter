@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 画面を使わない処理(claude.ai の応答の読み取り・表示用の文字づくり)。Linux でもテストできるようにアプリから分けている。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ClaudeUsageMeter.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

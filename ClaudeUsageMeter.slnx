@@ -1,0 +1,11 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+  </Configurations>
+  <Project Path="src/ClaudeUsageMeter.Core/ClaudeUsageMeter.Core.csproj" />
+  <Project Path="src/ClaudeUsageMeter/ClaudeUsageMeter.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|ARM64" Project="ARM64" />
+  </Project>
+</Solution>

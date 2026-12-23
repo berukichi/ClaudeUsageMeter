@@ -1,0 +1,12 @@
+## .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.rsuser
+## 配布用の出力
+dist/
+*.zip
+*.pfx
+*.cer

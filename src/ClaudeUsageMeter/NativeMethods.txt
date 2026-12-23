@@ -1,0 +1,6 @@
+IUIAutomation
+CUIAutomation
+IUIAutomationElementArray
+IUIAutomationCacheRequest
+UIA_PROPERTY_ID
+TreeScope
