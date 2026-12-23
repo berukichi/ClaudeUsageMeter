@@ -414,7 +414,8 @@ internal sealed partial class TaskbarStrip : Window
         {
             _value.Text = UsageFormat.Value(_item, snapshot);
             var fraction = UsageFormat.Fraction(_item, snapshot);
-            _track.Visibility = fraction == null ? Visibility.Collapsed : Visibility.Visible;
+            // バーのない項目(CREDIT など)も同じ高さにして、見出しと数値の位置をほかの項目とそろえる。
+            _track.Opacity = fraction == null ? 0 : 1;
             _fill.Width = Math.Round((fraction ?? 0) * _width);
             _fill.Background = new SolidColorBrush(palette.Level(UsageFormat.Level(_item, snapshot)));
         }
