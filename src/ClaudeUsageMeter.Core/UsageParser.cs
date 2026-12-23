@@ -14,8 +14,10 @@ namespace ClaudeUsageMeter.Core;
 /// - 追加の使用量: 同じデータの extra_usage(is_enabled・monthly_limit・used_credits)。金額の単位は確かめていない
 ///   (整数なのでセント単位と見ている)。
 /// - 前払いのクレジット: パスに prepaid か credit を含むデータの amount / balance / remaining。形は確かめていない。
-/// - Claude Duet のクレジット: 名前に duet を含む項目を探す。どのデータに入っているかは確かめていない。見つからなければ本文の
-///   「Duet … $12.34」のような行から読む。
+/// - Claude Duet のクレジット: usage の maple_sundial(2026-12-23 に実際のデータの項目名で確かめた。limit_dollars・
+///   remaining_dollars・resets_at と、1 日の上限の daily_remaining_dollars・daily_resets_at がある)。項目名は符丁なので変わりうる。
+///   見つからなければ、同じ形(total_limit_dollars か daily_limit_dollars を持つ)の項目、名前に duet を含む項目、
+///   本文の「Duet … $12.34」の順に探す。
 /// 読み取れなかったときのために、データの項目名(値は含めない)を <see cref="DescribeKeys"/> でログに残す。
 /// </summary>
 public static class UsageParser
@@ -85,7 +87,7 @@ public static class UsageParser
             }
         }
 
-        var duet = FindDuet(root);
+        var duet = ReadPromoWindow(root) ?? FindDuet(root);
         if (duet != null)
         {
             sources.Add("duet-json");
@@ -106,6 +108,48 @@ public static class UsageParser
                 : null;
         return new UsageWindow(Math.Max(0, u.GetDouble()), resetsAt);
     }
+
+    /// <summary>
+    /// Claude Duet のクレジットの枠。usage のデータでは maple_sundial(週の枠と 1 日の枠がある)。
+    /// 項目名は符丁なので、名前が変わっても読めるよう、同じ形の項目も探す。
+    /// </summary>
+    private static DuetCredit? ReadPromoWindow(JsonElement root)
+    {
+        JsonElement? found = root.TryGetProperty("maple_sundial", out var known) && known.ValueKind == JsonValueKind.Object ? known : null;
+        if (found == null)
+        {
+            foreach (var property in root.EnumerateObject())
+            {
+                if (property.Value.ValueKind == JsonValueKind.Object &&
+                    (property.Value.TryGetProperty("total_limit_dollars", out _) || property.Value.TryGetProperty("daily_limit_dollars", out _)))
+                {
+                    found = property.Value;
+                    break;
+                }
+            }
+        }
+        if (found is not { } w)
+        {
+            return null;
+        }
+        var remaining = MoneyOf(w, "USD", "remaining_dollars");
+        var total = MoneyOf(w, "USD", "limit_dollars");
+        if (remaining == null && total != null && MoneyOf(w, "USD", "used_dollars") is { } used)
+        {
+            remaining = total.Value with { Amount = Math.Max(0, total.Value.Amount - used.Amount) };
+        }
+        if (remaining is not { } r)
+        {
+            return null;
+        }
+        return new DuetCredit(r, total, DateOf(w, "resets_at"), MoneyOf(w, "USD", "daily_remaining_dollars"), DateOf(w, "daily_resets_at"));
+    }
+
+    private static DateTimeOffset? DateOf(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var r) && r.ValueKind == JsonValueKind.String &&
+        DateTimeOffset.TryParse(r.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed
+            : null;
 
     /// <summary>名前に duet を含む項目(入れ子の中も)から、残りと総額を探す。</summary>
     private static DuetCredit? FindDuet(JsonElement element, int depth = 0)
@@ -162,8 +206,9 @@ public static class UsageParser
             : null;
 
     /// <summary>
-    /// names のうち最初に見つかった数値を金額にする。名前が _cents で終わるか、値が整数なら補助単位(セント)と見る。
-    /// 小数のある値は、そのままの単位(ドル)と見る。円のように補助単位のない通貨は、そのまま。
+    /// names のうち最初に見つかった数値を金額にする。名前が _dollars で終わればドル、_cents・_minor・_minor_units で終われば
+    /// 補助単位(セント)。どちらでもなければ、整数なら補助単位、小数があればそのままの単位と見る
+    /// (prepaid/credits の amount は整数で、セント単位なのを 2026-12-23 に実際の表示で確かめた)。円のように補助単位のない通貨は、そのまま。
     /// </summary>
     private static Money? MoneyOf(JsonElement element, string currency, params string[] names)
     {
@@ -177,7 +222,9 @@ public static class UsageParser
             bool minor;
             if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out amount))
             {
-                minor = name.EndsWith("_cents", StringComparison.Ordinal) || amount == decimal.Truncate(amount);
+                minor = name.EndsWith("_dollars", StringComparison.Ordinal) ? false
+                    : name.EndsWith("_cents", StringComparison.Ordinal) || name.EndsWith("_minor", StringComparison.Ordinal) ||
+                      name.EndsWith("_minor_units", StringComparison.Ordinal) || amount == decimal.Truncate(amount);
             }
             else if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("amount", out var inner) && inner.TryGetDecimal(out amount))
             {

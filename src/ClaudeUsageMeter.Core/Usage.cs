@@ -35,8 +35,11 @@ public sealed record ExtraUsage(bool Enabled, Money? Limit, Money? Used)
     public Money? Remaining => Limit is { } limit && Used is { } used ? limit with { Amount = Math.Max(0, limit.Amount - used.Amount) } : null;
 }
 
-/// <summary>Claude Duet のクレジット。Total は付与された額(わからなければ null)。</summary>
-public sealed record DuetCredit(Money Remaining, Money? Total);
+/// <summary>
+/// Claude Duet のクレジット。Remaining は今の枠(週)の残り、Total はその枠の額(わからなければ null)。
+/// Daily は 1 日(24 時間)の上限までの残り(上限がなければ null)。
+/// </summary>
+public sealed record DuetCredit(Money Remaining, Money? Total, DateTimeOffset? ResetsAt = null, Money? Daily = null, DateTimeOffset? DailyResetsAt = null);
 
 /// <summary>
 /// 読み取った結果のまとめ。読めなかった項目は null。

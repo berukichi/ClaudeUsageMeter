@@ -29,9 +29,9 @@ Leaves の ClaudeUsagePanel と同じ。`https://claude.ai/settings/usage` を�
 | 項目 | 読むところ | 確かめたか |
 |---|---|---|
 | SESSION / WEEKLY | usage の `five_hour` / `seven_day`(`utilization`・`resets_at`) | Leaves で読めている |
-| EXTRA | usage の `extra_usage`(`is_enabled`・`monthly_limit`・`used_credits`。整数はセント単位と見ている) | まだ |
-| CREDIT | パスに `prepaid` か `credit` を含むデータの `amount` / `balance` / `remaining` | まだ |
-| DUET | 名前に `duet` を含む項目。なければ本文の「Duet … $12.34」 | まだ |
+| EXTRA | usage の `extra_usage`(`is_enabled`・`monthly_limit`・`used_credits`。整数はセント単位と見ている) | 2026-12-23 のデータにはこの項目がなく、「--」になる |
+| CREDIT | `/api/organizations/{id}/prepaid/credits` の `amount`(セント単位) | 2026-12-23 に読めた |
+| DUET | usage の `maple_sundial`(`remaining_dollars`・`limit_dollars`・`resets_at`、1 日の枠の `daily_remaining_dollars`・`daily_resets_at`)。項目名は符丁なので、同じ形の項目や本文も探す | 項目名は 2026-12-23 のデータで確認 |
 
 読めないときは、ログ(`%LocalAppData%\ClaudeUsageMeter\logs\app.log`)に、受け取ったデータのパスと項目名(値は含めない)が残る。
 それを見て `src/ClaudeUsageMeter.Core/UsageParser.cs` を直す。

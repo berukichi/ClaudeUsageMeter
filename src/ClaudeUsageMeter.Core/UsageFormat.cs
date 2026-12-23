@@ -65,10 +65,34 @@ public static class UsageFormat
     {
         UsageItem.Session => Reset(s.Session?.ResetsAt, now),
         UsageItem.Weekly => Reset(s.Weekly?.ResetsAt, now),
-        UsageItem.Duet => s.Duet?.Total is { } t ? $"/ {Money(t)}" : "",
+        UsageItem.Duet => DuetDetail(s.Duet, now),
         UsageItem.Extra => s.Extra is { Enabled: true, Limit: { } l, Used: { } u } ? $"{Money(u)} / {Money(l)}" : "",
         _ => "",
     };
+
+    /// <summary>Duet の補足: 枠の額、リセットまでの時間、今日の残り(1 日の上限があるとき)。</summary>
+    private static string DuetDetail(DuetCredit? d, DateTimeOffset now)
+    {
+        if (d == null)
+        {
+            return "";
+        }
+        var parts = new List<string>();
+        if (d.Total is { } t)
+        {
+            parts.Add($"/ {Money(t)}");
+        }
+        if (Reset(d.ResetsAt, now) is { Length: > 0 } reset)
+        {
+            parts.Add(reset);
+        }
+        if (d.Daily is { } daily)
+        {
+            string dailyReset = Reset(d.DailyResetsAt, now);
+            parts.Add(dailyReset.Length > 0 ? $"24h {Money(daily)} ({dailyReset})" : $"24h {Money(daily)}");
+        }
+        return string.Join("  ", parts);
+    }
 
     public static string Percent(UsageWindow? w) => w == null ? "--" : $"{Math.Round(w.Percent).ToString(CultureInfo.InvariantCulture)}%";
 

@@ -79,4 +79,42 @@ public class UsageParserTests
         var merged = json.Merge(UsageParser.FromText("セッション 99%"));
         Assert.Equal("23%", UsageFormat.Value(UsageItem.Session, merged));
     }
+
+    // 2026-12-23 に実際のデータで確かめた項目名(maple_sundial)の形。値は作りもの。
+    private const string UsageWithDuet = """
+        {"five_hour":{"utilization":17.0,"resets_at":"2026-12-23T14:30:00+00:00","limit_dollars":null},
+         "seven_day":{"utilization":97.0,"resets_at":"2026-12-27T03:00:00+00:00"},
+         "maple_sundial":{"utilization":37.5,"resets_at":"2026-12-28T00:00:00+00:00","limit_dollars":500,"used_dollars":187.5,
+           "remaining_dollars":312.5,"state":"active","daily_limit_dollars":75,"daily_remaining_dollars":40.25,
+           "daily_resets_at":"2026-12-23T20:00:00+00:00","total_limit_dollars":null},
+         "promo_credits":null}
+        """;
+
+    [Fact]
+    public void ReadsDuetFromMapleSundial()
+    {
+        var s = UsageParser.FromResponses(new[] { ("/api/organizations/{id}/usage", UsageWithDuet) });
+        Assert.Equal("$312.50", UsageFormat.Value(UsageItem.Duet, s));
+        Assert.Equal("/ $500.00  4d 12h  24h $40.25 (8:00)", UsageFormat.Detail(UsageItem.Duet, s, Now));
+        Assert.Equal(0.625, UsageFormat.Fraction(UsageItem.Duet, s)!.Value, 3);
+    }
+
+    [Fact]
+    public void ReadsDuetFromSameShapeUnderAnotherName()
+    {
+        string renamed = UsageWithDuet.Replace("maple_sundial", "new_codename");
+        var s = UsageParser.FromResponses(new[] { ("/usage", renamed) });
+        Assert.Equal("$312.50", UsageFormat.Value(UsageItem.Duet, s));
+    }
+
+    [Fact]
+    public void PrepaidAmountIsInCents()
+    {
+        var s = UsageParser.FromResponses(new[]
+        {
+            ("/api/organizations/{id}/prepaid/bundles", """{"bundles":[],"currency":"USD"}"""),
+            ("/api/organizations/{id}/prepaid/credits", """{"amount":3863,"currency":"USD","balance":{"money":{}}}"""),
+        });
+        Assert.Equal("$38.63", UsageFormat.Value(UsageItem.Credit, s));
+    }
 }
