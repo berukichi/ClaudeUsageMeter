@@ -117,4 +117,19 @@ public class UsageParserTests
         });
         Assert.Equal("$38.63", UsageFormat.Value(UsageItem.Credit, s));
     }
+
+    [Fact]
+    public void CoversComparesOnlyWhichItemsWereRead()
+    {
+        var usage = UsageParser.FromResponses(new[] { ("/usage", UsageJson) });
+        var credit = UsageParser.FromResponses(new[] { ("/prepaid/credits", """{"amount":2050}""") });
+        var both = usage.Merge(credit);
+        Assert.False(usage.Covers(both)); // クレジットがまだ届いていない
+        Assert.False(credit.Covers(both));
+        Assert.True(both.Covers(both));
+        Assert.True(both.Covers(usage)); // 項目が増えるのはかまわない
+        Assert.False(UsageSnapshot.Empty.Covers(usage));
+        var later = UsageParser.FromResponses(new[] { ("/usage", UsageJson.Replace("23", "57")), ("/prepaid/credits", """{"amount":1}""") });
+        Assert.True(later.Covers(both)); // 値は比べない
+    }
 }
