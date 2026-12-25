@@ -19,12 +19,14 @@ public enum ReadState { Waiting, Reading, Ok, NeedsLogin, Failed }
 /// - ページが自分で読み込むデータ(JSON)の応答を横で見るだけで、このアプリから claude.ai へ追加の問い合わせはしない。
 /// - ログインは、ふつうに見えるログイン用のウインドウで本人がする。WebView2 は同じプロセスの中でクッキーを共有するので、
 ///   そこでログインすれば読み取り用の WebView2 もログインした状態になる。
+/// - 読み終わったらページを空にする。開いたままだと、次の読み取りまでの間もページが動き続けて CPU を使うため。
 /// - ログイン情報は %LocalAppData%\ClaudeUsageMeter\webview2 の WebView2 のプロファイルにだけ残る(このアプリは読まない)。
 /// claude.ai の非公開のページとデータを読んでいるので、claude.ai 側の変更で読めなくなることがある。
 /// </summary>
 internal sealed class UsageReader : IDisposable
 {
     public const string UsagePageUrl = "https://claude.ai/settings/usage";
+    private const string BlankPageUrl = "about:blank";
 
     /// <summary>応答を控えておくデータのパス(使用量・クレジット・請求に関係しそうなもの)。</summary>
     private static readonly Regex InterestingPath = new(@"usage|credit|prepaid|billing|duet|overage|spend|promo|grant", RegexOptions.IgnoreCase);
@@ -187,8 +189,24 @@ internal sealed class UsageReader : IDisposable
                 return;
             }
             _responses.Clear();
+            // 読み終わってすぐにまた読むと、前の回でページを空にした分の完了があとから届くことがあるので、番号で見分ける。
             var done = new TaskCompletionSource<bool>();
-            void OnCompleted(CoreWebView2 s, CoreWebView2NavigationCompletedEventArgs e) => done.TrySetResult(e.IsSuccess);
+            ulong? navigation = null;
+            void OnStarting(CoreWebView2 s, CoreWebView2NavigationStartingEventArgs e)
+            {
+                if (navigation == null && e.Uri == UsagePageUrl)
+                {
+                    navigation = e.NavigationId;
+                }
+            }
+            void OnCompleted(CoreWebView2 s, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                if (e.NavigationId == navigation)
+                {
+                    done.TrySetResult(e.IsSuccess);
+                }
+            }
+            core.NavigationStarting += OnStarting;
             core.NavigationCompleted += OnCompleted;
             try
             {
@@ -197,6 +215,7 @@ internal sealed class UsageReader : IDisposable
             }
             finally
             {
+                core.NavigationStarting -= OnStarting;
                 core.NavigationCompleted -= OnCompleted;
             }
 
@@ -242,6 +261,20 @@ internal sealed class UsageReader : IDisposable
         finally
         {
             _reading = false;
+            LeavePage();
+        }
+    }
+
+    /// <summary>読み終わったページを空にする。見える画面として開いているので、残しておくと次の読み取りまで動き続ける。</summary>
+    private void LeavePage()
+    {
+        try
+        {
+            _web?.CoreWebView2?.Navigate(BlankPageUrl);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Reader", $"ページを空にできません: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

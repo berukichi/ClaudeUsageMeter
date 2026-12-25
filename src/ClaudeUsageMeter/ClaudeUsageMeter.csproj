@@ -7,7 +7,7 @@
     <RootNamespace>ClaudeUsageMeter</RootNamespace>
     <AssemblyName>ClaudeUsageMeter</AssemblyName>
     <Product>Claude Usage Meter</Product>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <DefaultLanguage>ja-JP</DefaultLanguage>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

@@ -25,6 +25,7 @@ Leaves Dock の「Claude 使用率」を、Kotoha と同じタスクバーへの
 
 Leaves の ClaudeUsagePanel と同じ。`https://claude.ai/settings/usage` を画面の外に置いた WebView2 で開き、
 ページが自分で読み込むデータ(`/api/organizations/{id}/usage` など)と本文から数値を取り出す。このアプリから claude.ai へ追加の問い合わせはしない。
+読み終わるたびにページを空(`about:blank`)にする。開いたままだと、次の読み取りまでの間もページが動き続けて CPU を使うため。
 
 | 項目 | 読むところ | 確かめたか |
 |---|---|---|
