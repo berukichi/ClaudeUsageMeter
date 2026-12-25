@@ -1,0 +1,44 @@
+# 一時的な試験(fix/idle-cpu 用)。main には入れない。
+name: smoke
+on:
+  push:
+    branches: [smoke/idle-cpu]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        shell: pwsh
+        run: ./scripts/build-release.ps1 -Arch x64
+      - name: Get v1.0.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.0 -p ClaudeUsageMeter-win-x64.zip -D old
+          Expand-Archive old/ClaudeUsageMeter-win-x64.zip old/x
+          Expand-Archive dist/ClaudeUsageMeter-win-x64.zip new/x
+      - name: Fake page
+        shell: bash
+        run: |
+          MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=claude.ai
+      - name: Test v1.0.0 (baseline)
+        shell: powershell
+        run: |
+          $s = Start-Process node -ArgumentList 'smoke/server.js','key.pem','cert.pem' -PassThru; Start-Sleep 2
+          try { ./smoke/smoke.ps1 -Label old -Exe (Resolve-Path old/x/ClaudeUsageMeter/ClaudeUsageMeter.exe) } finally { Stop-Process -Id $s.Id -Force; Stop-Process -Name ClaudeUsageMeter, msedgewebview2 -Force -ErrorAction SilentlyContinue }
+        continue-on-error: true
+      - name: Test this build
+        shell: powershell
+        run: |
+          Start-Sleep 5
+          $s = Start-Process node -ArgumentList 'smoke/server.js','key.pem','cert.pem' -PassThru; Start-Sleep 2
+          try { ./smoke/smoke.ps1 -Label new -Exe (Resolve-Path new/x/ClaudeUsageMeter/ClaudeUsageMeter.exe); $code = $LASTEXITCODE } finally { Stop-Process -Id $s.Id -Force }
+          exit $code
