@@ -1,10 +1,10 @@
 ﻿# 利用者に渡す計測の貼り付けが PowerShell 5.1 で動き、それらしい数字になるか。
-param([string]$Exe)
+param([string]$Old, [string]$New)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
-foreach ($x in 'none', 'early,cpu1') {
-  Launch $Exe $x $fake -clean
-  $h = $refresh; $job = [PowerShell]::Create().AddScript({ param($h) Start-Sleep 4; $h.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }).AddArgument($h); $null = $job.BeginInvoke()
-  Write-Host "[$x]"; & "$PSScriptRoot\peak.ps1" | Out-String -Width 400 | Write-Host
-  Write-Host "readings: $(Count $ok)"; Quit
+foreach ($exe in $Old, $New) {
+  Launch $exe '' $fake -clean
+  $ps = [PowerShell]::Create().AddScript({ param($h, $p) Start-Sleep 4; $h.GetCurrentPattern($p).Invoke() }).AddArgument($refresh).AddArgument([Windows.Automation.InvokePattern]::Pattern); $null = $ps.BeginInvoke()
+  Write-Host "[$exe]"; & "$PSScriptRoot\peak.ps1" | Out-String -Width 400 | Write-Host
+  Write-Host "readings: $(Count $ok) $($ps.Streams.Error)"; Quit
 }

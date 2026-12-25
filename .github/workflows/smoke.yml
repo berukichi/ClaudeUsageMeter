@@ -28,11 +28,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before, run: './smoke/compare.ps1 -Exe $old -Label v1.0.1' }
-          - { name: early, run: './smoke/compare.ps1 -Exe $new -Label early -X "early"' }
-          - { name: cpu2, run: './smoke/compare.ps1 -Exe $new -Label early+cpu2 -X "early,cpu2"' }
-          - { name: cpu1, run: './smoke/compare.ps1 -Exe $new -Label early+cpu1 -X "early,cpu1"' }
-          - { name: paste, run: './smoke/paste.ps1 -Exe $new' }
+          - { name: before, run: './smoke/compare.ps1 -Exe $old -Label before' }
+          - { name: after, run: './smoke/compare.ps1 -Exe $new -Label after' }
+          - { name: real, run: './smoke/real.ps1 -Old $old -New $new' }
+          - { name: paste, run: './smoke/paste.ps1 -Old $old -New $new' }
           - { name: smoke, run: './smoke/smoke.ps1 -Exe $new' }
     name: ${{ matrix.name }}
     runs-on: windows-latest
