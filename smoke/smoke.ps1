@@ -31,7 +31,9 @@ Server '/mode?ok' | Out-Null; $n = Count $ok
 Check (WaitCount $ok ($n + 1) 60) "reads again after the sign-in window closes: $(Last)"
 Start-Sleep 2; Write-Host "affinity after signing in: $(Masks)"
 Check (@(Pages | ? { $_ -ne 'about:blank' }).Count -eq 0) 'no page is left running'
-& "$PSScriptRoot\measure.ps1" | Out-String -Width 200 | Write-Host
+1..3 | % { $b = (Server '/counts').beat; & "$PSScriptRoot\measure.ps1" | Out-String -Width 200 | Write-Host; Write-Host "waiting, 10 s window #$_, requests from the page: $((Server '/counts').beat - $b)" }
+Go $ok 'one more read'; Start-Sleep 1
+1..3 | % { & "$PSScriptRoot\measure.ps1" | Out-String -Width 200 | Write-Host }
 Check (-not $app.HasExited) 'app is still running'
 Write-Host (LogText); Quit
 Write-Host "failures: $fail"; exit [int]($fail -gt 0)
