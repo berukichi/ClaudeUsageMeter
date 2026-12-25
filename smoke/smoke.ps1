@@ -10,7 +10,7 @@ function Masks { (Get-Process msedgewebview2 | % { try { '{0:X}' -f [long]$_.Pro
 function Last { ((LogText) -split "`n" | ? { $_ -match $ended } | Select-Object -Last 1).Trim() }
 function Go($what, $label, $max = 40) { $n = Count $what; $sw = [Diagnostics.Stopwatch]::StartNew(); Press $refresh; Check (WaitCount $what ($n + 1) $max) ("{0} ({1:0.0} s) {2}" -f $label, $sw.Elapsed.TotalSeconds, (Last)) }
 Launch $Exe '' $fake -clean
-Remove-Item Env:METER_X
+
 Check ((Count $ok) -eq 1) "first read: $(Last)"
 Write-Host "affinity while waiting: $(Masks)"
 Check (@(Pages | ? { $_ -ne 'about:blank' }).Count -eq 0) 'blank while waiting'
