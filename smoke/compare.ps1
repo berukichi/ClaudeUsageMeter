@@ -7,5 +7,5 @@ $n = Count $ok
 1..4 | % { Measure-Refresh "$Label #$_"; Start-Sleep 1 }
 Write-Host "$Label readings ok: $((Count $ok) - $n) of 4, failures: $(Count $bad)"
 Write-Host ("$Label " + (Server '/counts' | ConvertTo-Json -Compress))
-Write-Host (((LogText) -split "`n" | ? { $_ -match 'CPU|失敗|できません' }) -join "`n")
+Write-Host (((LogText) -split "`n" | ? { $_ -match 'Reader' }) -join "`n")
 Quit

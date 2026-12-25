@@ -12,10 +12,10 @@ const load=n=>new Promise(r=>{const s=document.createElement('script');s.src='/a
 const row=n=>{const d=document.createElement('div');d.innerHTML='<img src="/i/'+n+'.png" width=20 height=20><b>row '+n+'</b>'+'<span>text </span>'.repeat(60);document.getElementById('list').append(d);d.offsetHeight};
 const work=ms=>{const t=performance.now();let a=[];while(performance.now()-t<ms)a.push({v:Math.random()});return a.length};
 (async()=>{await Promise.all(Array.from({length:60},(_,n)=>load(n)));for(let n=0;n<40;n++){row(n);work(4)}
-${data ? `fetch('${org}usage');fetch('${org}prepaid/credits');` : ''}
+${data ? `fetch('${org}usage').then(r=>r.json()).then(o=>window.u=o);fetch('${org}prepaid/credits').then(r=>r.json()).then(o=>window.c=o,()=>0);` : ''}
 for(let n=60;n<120;n++){await load(n);row(n);work(10)}})();
 let k=0;(function f(){document.getElementById('x').style.transform='rotate('+(k++)+'deg)';requestAnimationFrame(f)})();
-setInterval(()=>work(3),20);setInterval(()=>fetch('/beat'),1000);
+setInterval(()=>work(3),20);setInterval(()=>fetch('/beat').then(r=>r.text()),1000);
 </script>`;
 https.createServer({ key: fs.readFileSync(process.argv[2]), cert: fs.readFileSync(process.argv[3]) }, (q, r) => {
   const path = q.url.split('?')[0]; let m;
