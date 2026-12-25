@@ -30,6 +30,12 @@ internal sealed class UsageReader : IDisposable
     private const string BlankPageUrl = "about:blank";
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>前の回の項目がそろったあと、続けて届くデータを待つ時間。</summary>
+    private static readonly TimeSpan QuietTime = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>早く終えずに最後まで待つ間隔。前の回になかった項目(買ったばかりのクレジットなど)を見つけるため。</summary>
+    private static readonly TimeSpan FullReadInterval = TimeSpan.FromHours(1);
+
     /// <summary>応答を控えておくデータのパス(使用量・クレジット・請求に関係しそうなもの)。</summary>
     private static readonly Regex InterestingPath = new(@"usage|credit|prepaid|billing|duet|overage|spend|promo|grant", RegexOptions.IgnoreCase);
 
@@ -42,6 +48,8 @@ internal sealed class UsageReader : IDisposable
     private WebView2? _web;
     private Window? _login;
     private bool _reading;
+    private long _lastResponse;
+    private long? _lastFullRead;
 
     public UsageSnapshot Latest { get; private set; } = UsageSnapshot.Empty;
     public ReadState State { get; private set; } = ReadState.Waiting;
@@ -127,27 +135,13 @@ internal sealed class UsageReader : IDisposable
         {
             Log.Write("Reader", $"画面の大きさの指定に失敗(続行): {ex.Message}");
         }
-        if (Try("noimg"))
-        {
-            SkipDecoration(core);
-        }
         CpuLimit.Apply(core, limited: true);
         return core;
     }
 
     // 試験用の切り替え(main には入れない)。
-    private static readonly string[] Tries = (Environment.GetEnvironmentVariable("METER_X") ?? "noimg,early,cpu2").Split(',');
+    private static readonly string[] Tries = (Environment.GetEnvironmentVariable("METER_X") ?? "early,cpu1").Split(',');
     public static bool Try(string name) => Tries.Contains(name);
-
-    /// <summary>値を読むのに要らない画像・フォント・動画は読み込ませない(読み込みと描画の CPU を減らす)。</summary>
-    private static void SkipDecoration(CoreWebView2 core)
-    {
-        foreach (var kind in new[] { CoreWebView2WebResourceContext.Image, CoreWebView2WebResourceContext.Font, CoreWebView2WebResourceContext.Media })
-        {
-            core.AddWebResourceRequestedFilter("*", kind, CoreWebView2WebResourceRequestSourceKinds.Document);
-        }
-        core.WebResourceRequested += (s, e) => e.Response = s.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
-    }
 
     /// <summary>ページが受け取ったデータのうち、使用量やクレジットに関係しそうなものを控える。</summary>
     private async void OnResponse(CoreWebView2 sender, CoreWebView2WebResourceResponseReceivedEventArgs args)
@@ -173,6 +167,7 @@ internal sealed class UsageReader : IDisposable
             }
             string path = Regex.Replace(uri.AbsolutePath, @"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "{id}");
             _responses.Add((path, body));
+            _lastResponse = Stopwatch.GetTimestamp();
             // 形(パスと項目名。値は含めない)が初めてのものだけ記録する。Duet のクレジットがどこにあるかを確かめる手がかり。
             string shape = $"{path} {UsageParser.DescribeKeys(body)}";
             if (_loggedShapes.Add(shape))
@@ -234,7 +229,7 @@ internal sealed class UsageReader : IDisposable
             {
                 core.Navigate(UsagePageUrl);
                 var loaded = Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(20)));
-                while (!loaded.IsCompleted && !(complete = HasAllOfLast(_responses)))
+                while (!loaded.IsCompleted && !(complete = HasAllOfLast()))
                 {
                     await Task.WhenAny(loaded, Task.Delay(PollInterval));
                 }
@@ -254,7 +249,7 @@ internal sealed class UsageReader : IDisposable
             while (!complete && waited.Elapsed < TimeSpan.FromSeconds(20))
             {
                 await Task.Delay(PollInterval);
-                complete = HasAllOfLast(_responses);
+                complete = HasAllOfLast();
                 bool session = UsageParser.FromResponses(_responses.ToList()).Session != null;
                 var look = session ? TimeSpan.FromSeconds(5) : nextLook;
                 if (!complete && waited.Elapsed >= look)
@@ -274,6 +269,10 @@ internal sealed class UsageReader : IDisposable
             if (result.HasAny)
             {
                 Latest = result;
+                if (!complete)
+                {
+                    _lastFullRead = Stopwatch.GetTimestamp();
+                }
                 UpdatedAt = DateTimeOffset.Now;
                 Log.Write("Reader", $"読み取りました({string.Join(",", result.Sources)})");
                 SetState(ReadState.Ok);
@@ -310,9 +309,12 @@ internal sealed class UsageReader : IDisposable
         }
     }
 
-    /// <summary>前の回に読めた項目が、受け取ったデータだけでそろったか。</summary>
-    private bool HasAllOfLast(List<(string Path, string Json)> responses) =>
-        Try("early") && Latest.HasAny && UsageParser.FromResponses(responses.ToList()).Covers(Latest);
+    /// <summary>前の回に読めた項目が、受け取ったデータだけでそろって、続くデータも来なくなったか。</summary>
+    private bool HasAllOfLast() =>
+        Try("early") && _responses.Count > 0 && Latest.HasAny &&
+        _lastFullRead is { } full && Stopwatch.GetElapsedTime(full) < FullReadInterval &&
+        Stopwatch.GetElapsedTime(_lastResponse) >= QuietTime &&
+        UsageParser.FromResponses(_responses.ToList()).Covers(Latest);
 
     private static bool IsLoginPage(string path) => path.StartsWith("/login", StringComparison.Ordinal) || path.StartsWith("/auth", StringComparison.Ordinal);
 
