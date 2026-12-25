@@ -21,6 +21,7 @@ public enum ReadState { Waiting, Reading, Ok, NeedsLogin, Failed }
 /// - ログインは、ふつうに見えるログイン用のウインドウで本人がする。WebView2 は同じプロセスの中でクッキーを共有するので、
 ///   そこでログインすれば読み取り用の WebView2 もログインした状態になる。
 /// - 読み終わったらページを空にする。開いたままだと、次の読み取りまでの間もページが動き続けて CPU を使うため。
+/// - ページを開くときに CPU の使用率が跳ね上がらないよう、使う論理プロセッサを絞る(<see cref="CpuLimit"/>)。
 /// - ログイン情報は %LocalAppData%\ClaudeUsageMeter\webview2 の WebView2 のプロファイルにだけ残る(このアプリは読まない)。
 /// claude.ai の非公開のページとデータを読んでいるので、claude.ai 側の変更で読めなくなることがある。
 /// </summary>
@@ -135,13 +136,9 @@ internal sealed class UsageReader : IDisposable
         {
             Log.Write("Reader", $"画面の大きさの指定に失敗(続行): {ex.Message}");
         }
-        CpuLimit.Apply(core, limited: true);
+        CpuLimit.Apply(core, limited: _login == null);
         return core;
     }
-
-    // 試験用の切り替え(main には入れない)。
-    private static readonly string[] Tries = (Environment.GetEnvironmentVariable("METER_X") ?? "early,cpu1").Split(',');
-    public static bool Try(string name) => Tries.Contains(name);
 
     /// <summary>ページが受け取ったデータのうち、使用量やクレジットに関係しそうなものを控える。</summary>
     private async void OnResponse(CoreWebView2 sender, CoreWebView2WebResourceResponseReceivedEventArgs args)
@@ -242,7 +239,7 @@ internal sealed class UsageReader : IDisposable
 
             // claude.ai は読み込み後に画面を組み立てるので、データが届くまで最大 20 秒待つ。
             // 前の回に読めた項目がそろったら、そこで終える(開いている間はページが CPU を使うため)。
-            // そろわないときは、クレジットのデータが続けて届くことがあるので、読み始めから 5 秒は待つ。
+            // そろわないときは、クレジットのデータが続けて届くことがあるので、開いてから 5 秒は待ち、データが途切れてから終える。
             string pagePath = "", text = "";
             var waited = Stopwatch.StartNew();
             var nextLook = TimeSpan.FromSeconds(8);
@@ -250,13 +247,13 @@ internal sealed class UsageReader : IDisposable
             {
                 await Task.Delay(PollInterval);
                 complete = HasAllOfLast();
-                bool session = UsageParser.FromResponses(_responses.ToList()).Session != null;
-                var look = session ? TimeSpan.FromSeconds(5) : nextLook;
-                if (!complete && waited.Elapsed >= look)
+                bool usage = UsageParser.FromResponses(_responses.ToList()) is { Session: not null } or { Weekly: not null };
+                bool settled = usage && waited.Elapsed >= TimeSpan.FromSeconds(5) && Stopwatch.GetElapsedTime(_lastResponse) >= TimeSpan.FromSeconds(1);
+                if (!complete && (settled || waited.Elapsed >= nextLook))
                 {
                     nextLook = waited.Elapsed + TimeSpan.FromSeconds(1);
                     (pagePath, text) = ReadPage(await core.ExecuteScriptAsync(PageScript));
-                    if (session || IsLoginPage(pagePath))
+                    if (settled || IsLoginPage(pagePath))
                     {
                         break;
                     }
@@ -311,7 +308,7 @@ internal sealed class UsageReader : IDisposable
 
     /// <summary>前の回に読めた項目が、受け取ったデータだけでそろって、続くデータも来なくなったか。</summary>
     private bool HasAllOfLast() =>
-        Try("early") && _responses.Count > 0 && Latest.HasAny &&
+        _responses.Count > 0 && Latest.HasAny &&
         _lastFullRead is { } full && Stopwatch.GetElapsedTime(full) < FullReadInterval &&
         Stopwatch.GetElapsedTime(_lastResponse) >= QuietTime &&
         UsageParser.FromResponses(_responses.ToList()).Covers(Latest);
