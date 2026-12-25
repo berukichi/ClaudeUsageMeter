@@ -1,4 +1,4 @@
-# 一時的な試験(fix/idle-cpu 用)。main には入れない。
+# 一時的な試験。main には入れない。
 name: smoke
 on:
   push:
@@ -6,40 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
-  smoke:
-    strategy:
-      fail-fast: false
-      matrix:
-        label: [old, new]
+  real:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
-        if: matrix.label == 'new'
         with:
           dotnet-version: '10.0.x'
       - name: Build
-        if: matrix.label == 'new'
         shell: pwsh
         run: |
           ./scripts/build-release.ps1 -Arch x64
           Expand-Archive dist/ClaudeUsageMeter-win-x64.zip app
-      - name: Get v1.0.0
-        if: matrix.label == 'old'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v1.0.0 -p ClaudeUsageMeter-win-x64.zip -D old
-          Expand-Archive old/ClaudeUsageMeter-win-x64.zip app
-      - name: Fake page
-        shell: bash
-        run: |
-          MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=claude.ai
       - name: Test
         shell: powershell
-        run: |
-          $s = Start-Process node -ArgumentList 'smoke/server.js','key.pem','cert.pem' -PassThru; Start-Sleep 2
-          try { ./smoke/smoke.ps1 -Label ${{ matrix.label }} -Exe (Resolve-Path app/ClaudeUsageMeter/ClaudeUsageMeter.exe); $code = $LASTEXITCODE } finally { Stop-Process -Id $s.Id -Force }
-          exit $code
+        run: ./smoke/real.ps1 -Exe (Resolve-Path app/ClaudeUsageMeter/ClaudeUsageMeter.exe)
