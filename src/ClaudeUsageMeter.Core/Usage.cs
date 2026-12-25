@@ -58,6 +58,15 @@ public sealed record UsageSnapshot(
 
     public bool HasAny => Session != null || Weekly != null || Extra != null || Credit != null || Duet != null;
 
+    /// <summary>other で読めている項目が、こちらでもすべて読めているか(値は比べない)。</summary>
+    public bool Covers(UsageSnapshot other) =>
+        (Session != null || other.Session == null) &&
+        (Weekly != null || other.Weekly == null) &&
+        (ModelWeekly.Count > 0 || other.ModelWeekly.Count == 0) &&
+        (Extra != null || other.Extra == null) &&
+        (Credit != null || other.Credit == null) &&
+        (Duet != null || other.Duet == null);
+
     /// <summary>other で読めた項目で埋める(こちらで読めているものは残す)。</summary>
     public UsageSnapshot Merge(UsageSnapshot other) => new(
         Session ?? other.Session,

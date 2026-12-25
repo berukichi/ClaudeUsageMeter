@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ClaudeUsageMeter.Core;
@@ -27,6 +28,7 @@ internal sealed class UsageReader : IDisposable
 {
     public const string UsagePageUrl = "https://claude.ai/settings/usage";
     private const string BlankPageUrl = "about:blank";
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
 
     /// <summary>応答を控えておくデータのパス(使用量・クレジット・請求に関係しそうなもの)。</summary>
     private static readonly Regex InterestingPath = new(@"usage|credit|prepaid|billing|duet|overage|spend|promo|grant", RegexOptions.IgnoreCase);
@@ -125,7 +127,26 @@ internal sealed class UsageReader : IDisposable
         {
             Log.Write("Reader", $"画面の大きさの指定に失敗(続行): {ex.Message}");
         }
+        if (Try("noimg"))
+        {
+            SkipDecoration(core);
+        }
+        CpuLimit.Apply(core, limited: true);
         return core;
+    }
+
+    // 試験用の切り替え(main には入れない)。
+    private static readonly string[] Tries = (Environment.GetEnvironmentVariable("METER_X") ?? "noimg,early,cpu2").Split(',');
+    public static bool Try(string name) => Tries.Contains(name);
+
+    /// <summary>値を読むのに要らない画像・フォント・動画は読み込ませない(読み込みと描画の CPU を減らす)。</summary>
+    private static void SkipDecoration(CoreWebView2 core)
+    {
+        foreach (var kind in new[] { CoreWebView2WebResourceContext.Image, CoreWebView2WebResourceContext.Font, CoreWebView2WebResourceContext.Media })
+        {
+            core.AddWebResourceRequestedFilter("*", kind, CoreWebView2WebResourceRequestSourceKinds.Document);
+        }
+        core.WebResourceRequested += (s, e) => e.Response = s.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
     }
 
     /// <summary>ページが受け取ったデータのうち、使用量やクレジットに関係しそうなものを控える。</summary>
@@ -208,10 +229,15 @@ internal sealed class UsageReader : IDisposable
             }
             core.NavigationStarting += OnStarting;
             core.NavigationCompleted += OnCompleted;
+            bool complete = false;
             try
             {
                 core.Navigate(UsagePageUrl);
-                await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+                var loaded = Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+                while (!loaded.IsCompleted && !(complete = HasAllOfLast(_responses)))
+                {
+                    await Task.WhenAny(loaded, Task.Delay(PollInterval));
+                }
             }
             finally
             {
@@ -219,23 +245,29 @@ internal sealed class UsageReader : IDisposable
                 core.NavigationCompleted -= OnCompleted;
             }
 
-            // claude.ai は読み込み後に画面を組み立てるので、データが届くまで 1 秒おきに最大 20 秒待つ。
-            // セッションと週が読めても、クレジットのデータが続けて届くことがあるので、読み始めから 5 秒は待つ。
-            UsageSnapshot result = UsageSnapshot.Empty;
+            // claude.ai は読み込み後に画面を組み立てるので、データが届くまで最大 20 秒待つ。
+            // 前の回に読めた項目がそろったら、そこで終える(開いている間はページが CPU を使うため)。
+            // そろわないときは、クレジットのデータが続けて届くことがあるので、読み始めから 5 秒は待つ。
             string pagePath = "", text = "";
-            for (int second = 1; second <= 20; second++)
+            var waited = Stopwatch.StartNew();
+            var nextLook = TimeSpan.FromSeconds(8);
+            while (!complete && waited.Elapsed < TimeSpan.FromSeconds(20))
             {
-                await Task.Delay(TimeSpan.FromSeconds(1));
-                result = UsageParser.FromResponses(_responses.ToList());
-                if (second >= 5 && (result.Session != null || second >= 8))
+                await Task.Delay(PollInterval);
+                complete = HasAllOfLast(_responses);
+                bool session = UsageParser.FromResponses(_responses.ToList()).Session != null;
+                var look = session ? TimeSpan.FromSeconds(5) : nextLook;
+                if (!complete && waited.Elapsed >= look)
                 {
+                    nextLook = waited.Elapsed + TimeSpan.FromSeconds(1);
                     (pagePath, text) = ReadPage(await core.ExecuteScriptAsync(PageScript));
-                    if (result.Session != null || IsLoginPage(pagePath))
+                    if (session || IsLoginPage(pagePath))
                     {
                         break;
                     }
                 }
             }
+            var result = UsageParser.FromResponses(_responses.ToList());
             // データにないもの(Duet のクレジットなど)は、本文の文字からも探す。
             result = result.Merge(UsageParser.FromText(text));
 
@@ -278,6 +310,10 @@ internal sealed class UsageReader : IDisposable
         }
     }
 
+    /// <summary>前の回に読めた項目が、受け取ったデータだけでそろったか。</summary>
+    private bool HasAllOfLast(List<(string Path, string Json)> responses) =>
+        Try("early") && Latest.HasAny && UsageParser.FromResponses(responses.ToList()).Covers(Latest);
+
     private static bool IsLoginPage(string path) => path.StartsWith("/login", StringComparison.Ordinal) || path.StartsWith("/auth", StringComparison.Ordinal);
 
     private static (string Path, string Text) ReadPage(string json)
@@ -315,9 +351,11 @@ internal sealed class UsageReader : IDisposable
         var web = new WebView2();
         var window = new Window { Title = Loc.T("Claude にログイン", "Sign in to Claude"), Content = web };
         _login = window;
+        LimitCpu(false); // 本人が使う間は、ふつうの速さにする
         window.Closed += (_, _) =>
         {
             _login = null;
+            LimitCpu(true);
             _queue.TryEnqueue(() => _ = RefreshAsync());
         };
         const int width = 480, height = 760;
@@ -332,6 +370,14 @@ internal sealed class UsageReader : IDisposable
         catch (Exception ex)
         {
             Log.Write("Reader", $"ログイン用の WebView2 を起動できません: {ex.Message}");
+        }
+    }
+
+    private void LimitCpu(bool limited)
+    {
+        if (_web?.CoreWebView2 is { } core)
+        {
+            CpuLimit.Apply(core, limited);
         }
     }
 
