@@ -5,7 +5,8 @@
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) wait.get(m.id)?.(m.result ?? m.error); else on.forEach(f => f(m)); };
     ws.onopen = () => ok({ send: (method, params = {}) => new Promise(r => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); }), on: f => on.push(f) }); });
   const browser = await open((await get('/json/version')).webSocketDebuggerUrl);
-  const page = await open((await get('/json/list')).find(t => t.url === 'about:blank').webSocketDebuggerUrl);
+  const list = await get('/json/list'); console.log(list.map(t => t.type + ' ' + t.url).join('\n'));
+  const page = await open(list.find(t => t.type === 'page' || t.type === 'webview').webSocketDebuggerUrl);
   const reqs = new Map(), events = [];
   page.on(m => {
     if (m.method === 'Network.requestWillBeSent') reqs.set(m.params.requestId, { host: new URL(m.params.request.url).host, path: m.params.request.url.split('?')[0].slice(0, 110), type: m.params.type, bytes: 0, t: m.params.timestamp });

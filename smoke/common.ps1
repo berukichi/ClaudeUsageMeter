@@ -26,6 +26,9 @@ function Launch($exe, $x, $browserArgs, [switch]$clean) {
   $script:refresh = FindIn $w 'Refresh now'
   Start-Sleep 3
 }
+$fake = '--host-resolver-rules="MAP claude.ai:443 127.0.0.1:8443" --ignore-certificate-errors --remote-debugging-port=9222'
+$ok = '読み取りました'; $needs = 'ログインが必要です'; $bad = '読み取れませんでした|読み取りに失敗|未処理の例外|ページを空にできません|できません'
+function Server($path) { & curl.exe -sk --noproxy '*' "https://127.0.0.1:8443$path" | ConvertFrom-Json }
 function Quit { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 3; Stop-Process -Name msedgewebview2 -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
 function Measure-Refresh($label) {
   $n = Count $ended; $m = New-Object Sampler; $m.Start(); $sw = [Diagnostics.Stopwatch]::StartNew()

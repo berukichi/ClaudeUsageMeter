@@ -6,19 +6,55 @@ on:
 permissions:
   contents: read
 jobs:
-  real:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - run: dotnet test tests/ClaudeUsageMeter.Tests -c Release
       - name: Build
         shell: pwsh
+        run: ./scripts/build-release.ps1 -Arch x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-build
+          path: dist/ClaudeUsageMeter-win-x64.zip
+          retention-days: 3
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: real, run: './smoke/real.ps1 -Exe $new' }
+          - { name: before, run: './smoke/compare.ps1 -Exe $old -Label v1.0.1' }
+          - { name: early, run: './smoke/compare.ps1 -Exe $new -Label early -X early' }
+          - { name: cpu2, run: './smoke/compare.ps1 -Exe $new -Label early+cpu2 -X early,cpu2' }
+          - { name: cpu1, run: './smoke/compare.ps1 -Exe $new -Label early+cpu1 -X early,cpu1' }
+          - { name: smoke, run: './smoke/smoke.ps1 -Exe $new' }
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-build
+          path: new
+      - name: Prepare
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ./scripts/build-release.ps1 -Arch x64
-          Expand-Archive dist/ClaudeUsageMeter-win-x64.zip app
+          gh release download v1.0.1 -p ClaudeUsageMeter-win-x64.zip -D old
+          Expand-Archive old/ClaudeUsageMeter-win-x64.zip old/x
+          Expand-Archive new/ClaudeUsageMeter-win-x64.zip new/x
+          & 'C:\Program Files\Git\usr\bin\openssl.exe' req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=claude.ai
       - name: Test
         shell: powershell
-        run: ./smoke/real.ps1 -Exe (Resolve-Path app/ClaudeUsageMeter/ClaudeUsageMeter.exe)
+        run: |
+          $old = Resolve-Path old/x/ClaudeUsageMeter/ClaudeUsageMeter.exe; $new = Resolve-Path new/x/ClaudeUsageMeter/ClaudeUsageMeter.exe
+          $s = Start-Process node -ArgumentList 'smoke/server.js','key.pem','cert.pem' -PassThru; Start-Sleep 2
+          ${{ matrix.run }}
