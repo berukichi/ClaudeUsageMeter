@@ -25,7 +25,15 @@ New-Item $data -ItemType Directory | Out-Null
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--host-resolver-rules="MAP claude.ai:443 127.0.0.1:8443" --ignore-certificate-errors --remote-debugging-port=9222'
 Server '/mode?ok' | Out-Null
 $app = Start-Process $Exe -PassThru
-Check (WaitCount $ok 1 90) 'first read after launch'
+$first = WaitCount $ok 1 45
+Check $first 'first read after launch'
+if (-not $first) {
+  Say "app exited: $($app.HasExited)"; Say 'app.log:'; Write-Host (LogText)
+  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' or Name='ClaudeUsageMeter.exe' or Name='explorer.exe'" | % { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" } | Write-Host
+  Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -ErrorAction SilentlyContinue | % Name | Write-Host
+  Server '/counts' | Out-String | Write-Host
+  netstat -ano | Select-String 'LISTENING' | Select-String '127.0.0.1' | Out-String | Write-Host
+}
 Start-Sleep 3
 $pages = Pages; Say "pages while waiting: $($pages -join ' , ')"
 $b1 = (Server '/counts').beat
