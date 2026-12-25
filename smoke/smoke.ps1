@@ -22,7 +22,10 @@ $ok = '読み取りました'; $needs = 'ログインが必要です'; $bad = '�
 Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 New-Item $data -ItemType Directory | Out-Null
 '{ "Welcomed": true, "RefreshMinutes": 30 }' | Set-Content "$data\settings.json" -Encoding ASCII
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--host-resolver-rules="MAP claude.ai:443 127.0.0.1:8443" --ignore-certificate-errors --remote-debugging-port=9222'
+# 管理者で動く試験機では環境変数の指定が無視されるので、ポリシーで渡す。
+$key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item $key -Force | Out-Null
+Set-ItemProperty $key 'ClaudeUsageMeter.exe' '--host-resolver-rules="MAP claude.ai:443 127.0.0.1:8443" --ignore-certificate-errors --remote-debugging-port=9222'
 Server '/mode?ok' | Out-Null
 $app = Start-Process $Exe -PassThru
 $first = WaitCount $ok 1 45
