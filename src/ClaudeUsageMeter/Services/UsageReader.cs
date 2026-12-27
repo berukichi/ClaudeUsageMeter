@@ -272,6 +272,7 @@ internal sealed class UsageReader : IDisposable
                 }
                 UpdatedAt = DateTimeOffset.Now;
                 Log.Write("Reader", $"読み取りました({string.Join(",", result.Sources)})");
+                WriteFile();
                 SetState(ReadState.Ok);
             }
             else
@@ -290,6 +291,21 @@ internal sealed class UsageReader : IDisposable
         {
             _reading = false;
             LeavePage();
+        }
+    }
+
+    /// <summary>読み取った値(使用率・残り・戻る時刻だけ)を、ほかの自作アプリが読めるようにファイルに書く。</summary>
+    private void WriteFile()
+    {
+        try
+        {
+            string path = Path.Combine(AppInfo.DataDirectory, UsageFile.Name);
+            File.WriteAllText(path + ".tmp", UsageFile.ToJson(Latest, UpdatedAt!.Value));
+            File.Move(path + ".tmp", path, overwrite: true); // 書きかけを読まれないように
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Write("Reader", $"値をファイルに書けません: {ex.Message}");
         }
     }
 

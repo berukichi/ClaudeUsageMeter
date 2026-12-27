@@ -61,6 +61,17 @@ Windows 11 が必要(WebView2 ランタイムは Windows 11 に入っている)�
 
 アンインストール: 設定で「Windows の起動時に自動で起動する」をオフにして終了し、展開したフォルダーと `%LocalAppData%\ClaudeUsageMeter` を削除する。
 
+## ほかのアプリから値を読む
+
+読み取るたびに、最後に読めた値を `%LocalAppData%\ClaudeUsageMeter\usage.json` に書く(UTF-8 の JSON。読めなかった項目は書かない)。値は使用率・残り・戻る時刻だけで、ログインの情報は入らない。
+
+```json
+{"updatedAt":"2026-12-28T00:10:00+09:00",
+ "session":{"percent":23,"resetsAt":"…"}, "weekly":{"percent":41,"resetsAt":"…"},
+ "duet":{"remaining":420.5,"currency":"USD","total":500,"resetsAt":"…"}, "duetDaily":{"remaining":60,"currency":"USD","total":null,"resetsAt":"…"},
+ "credit":{"remaining":4.62,"currency":"USD","total":null,"resetsAt":null}}
+```
+
 ## 構成
 
 - `src/ClaudeUsageMeter` … アプリ(WinUI 3、パッケージなし)。
