@@ -21,6 +21,7 @@ public partial class App : Application
     private UsageReader _reader = null!;
     private MessageWindow? _messages;
     private TrayIcon? _tray;
+    private ScreenState? _screen;
     private TaskbarHost? _taskbar;
     private SettingsWindow? _settingsWindow;
     private HelpWindow? _helpWindow;
@@ -53,7 +54,8 @@ public partial class App : Application
         };
         _tray = new TrayIcon(_messages, Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico"), ShowSettings, TrayMenu);
 
-        _taskbar = new TaskbarHost(_settings, queue, new StripActions(_reader, Refresh, _reader.ShowLogin, OpenUsagePage, ShowSettings));
+        _screen = new ScreenState(_messages);
+        _taskbar = new TaskbarHost(_settings, queue, _messages, _screen, new StripActions(_reader, Refresh, _reader.ShowLogin, OpenUsagePage, ShowSettings));
         _reader.Changed += () => _taskbar?.ShowValues();
         // タスクバーの明暗が変わったら、文字とバーの色を合わせ直す。
         _uiSettings.ColorValuesChanged += (_, _) => queue.TryEnqueue(() => _taskbar?.Rebuild());
@@ -125,6 +127,7 @@ public partial class App : Application
         _taskbar?.Dispose();
         _reader.Dispose();
         _tray?.Dispose();
+        _screen?.Dispose();
         _messages?.Dispose();
         Exit();
     }
