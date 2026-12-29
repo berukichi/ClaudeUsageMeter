@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using ClaudeUsageMeter.Taskbar;
 
 namespace ClaudeUsageMeter;
 
@@ -43,6 +44,9 @@ internal static class Win32
     public delegate void WinEventProc(IntPtr hook, uint eventId, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
 
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+    public const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+    public const uint EVENT_OBJECT_REORDER = 0x8004;
     public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     public const uint WINEVENT_OUTOFCONTEXT = 0;
 
@@ -78,6 +82,12 @@ internal static class Win32
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegisterWindowMessageW")]
+    public static extern uint RegisterWindowMessage(string name);
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
@@ -160,17 +170,79 @@ internal static class Win32
         return false;
     }
 
-    /// <summary>このウインドウと同じモニターの全体を、手前のアプリ(ゲームや動画など)が覆っているか。</summary>
+    // ===== 全画面のアプリ =====
+
+    private const int GWL_STYLE = -16;
+    private const long WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000;
+    private const long WS_EX_TOPMOST = 0x00000008, WS_EX_TRANSPARENT = 0x00000020;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetTopWindow(IntPtr parent);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    /// <summary>
+    /// このウインドウと同じモニターを、全画面のアプリ(ゲームや動画など)が覆っているか。
+    /// 別のモニターのアプリがアクティブなときも、このモニターの手前にあるウインドウで判断する(<see cref="FullScreenRule"/>)。
+    /// </summary>
     public static bool IsCoveredByFullScreen(IntPtr hwnd)
     {
-        var front = GetForegroundWindow();
-        if (front == IntPtr.Zero || !GetWindowRect(front, out var r))
+        var monitor = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfoW(monitor, ref info))
         {
             return false;
         }
-        var monitor = MonitorBounds(hwnd);
-        return monitor.Width > 0 && r == monitor && ClassName(front) is not ("Progman" or "WorkerW" or "Shell_TrayWnd"
-            or "Shell_SecondaryTrayWnd" or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow");
+        var front = GetForegroundWindow();
+        return FullScreenRule.IsCovered(Describe(front, front, monitor, info), WindowsFromTop().Select(w => Describe(w, front, monitor, info)).OfType<ScreenWindow>());
+    }
+
+    private static IEnumerable<IntPtr> WindowsFromTop()
+    {
+        var hwnd = GetTopWindow(IntPtr.Zero);
+        for (int i = 0; i < 2000 && hwnd != IntPtr.Zero; i++)
+        {
+            yield return hwnd;
+            hwnd = GetWindow(hwnd, GW_HWNDNEXT);
+        }
+    }
+
+    /// <summary>判定に使う情報。画面に見えていないウインドウなら null。</summary>
+    private static ScreenWindow? Describe(IntPtr hwnd, IntPtr front, IntPtr monitor, in MONITORINFO info)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd) || !GetWindowRect(hwnd, out var r) || r.Width <= 1 || r.Height <= 1)
+        {
+            return null;
+        }
+        // 別の仮想デスクトップのウインドウや、休止中のストアアプリは、「見えている」のに画面には出ていない。
+        if (DwmGetWindowAttribute(hwnd, 14 /* DWMWA_CLOAKED */, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+        {
+            return null;
+        }
+        long ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+        var kind = ClassName(hwnd) switch
+        {
+            "Progman" or "WorkerW" => ScreenWindowKind.Desktop,
+            "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow" => ScreenWindowKind.Shell,
+            _ => (ex & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)) != 0 ? ScreenWindowKind.Overlay : ScreenWindowKind.App,
+        };
+        bool covers = r.Left <= info.Monitor.Left && r.Top <= info.Monitor.Top && r.Right >= info.Monitor.Right && r.Bottom >= info.Monitor.Bottom;
+        bool fullScreen = false;
+        if (covers)
+        {
+            bool framed = IsZoomed(hwnd) && (GetWindowLongPtr(hwnd, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME)) != 0;
+            bool reserved = info.Work != info.Monitor;
+            bool exclusive = framed && !reserved && hwnd == front && SHQueryUserNotificationState(out int state) == 0 && state == 3 /* QUNS_RUNNING_D3D_FULL_SCREEN */;
+            fullScreen = FullScreenRule.IsFullScreen(covers, reserved, framed, exclusive);
+        }
+        return new ScreenWindow(kind, MonitorFromWindow(hwnd, 0 /* MONITOR_DEFAULTTONULL */) == monitor, fullScreen, (ex & WS_EX_TOPMOST) != 0);
     }
 
     // ===== 枠のないウインドウ =====

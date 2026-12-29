@@ -12,5 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ClaudeUsageMeter.Core/ClaudeUsageMeter.Core.csproj" />
+    <!-- 全画面の判定は OS に頼らないので、アプリのファイルをそのまま入れて確かめる。 -->
+    <Compile Include="../../src/ClaudeUsageMeter/Taskbar/FullScreenRule.cs" Link="FullScreenRule.cs" />
   </ItemGroup>
 </Project>

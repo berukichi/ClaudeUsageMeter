@@ -30,8 +30,8 @@ internal sealed partial class HelpWindow : Window
          "QuickSlot・Kotoha・TrayAudioMixer と同じ 5 つから選びます。いっしょに使うときは、このアプリがいちばん外側に並びます(標準のアイコンから QuickSlot → Kotoha → TrayAudioMixer → Claude Usage Meter。右端・左端を選んだときは、端から Claude Usage Meter → TrayAudioMixer → Kotoha → QuickSlot)。空きが足りないときや、タスクバーが縦置きのときは、アイコンだけになります。",
          "Same five choices as QuickSlot, Kotoha and TrayAudioMixer. With them, this app goes outermost. When there is no room, or the taskbar is vertical, only an icon is shown."),
         (Loc.T("ファイルの場所とアンインストール", "Files and uninstalling"),
-         "設定: %LocalAppData%\\ClaudeUsageMeter\\settings.json\nログ: %LocalAppData%\\ClaudeUsageMeter\\logs\\app.log\nアンインストール: 設定で「Windows の起動時に自動で起動する」をオフにしてから終了し、展開したフォルダーと %LocalAppData%\\ClaudeUsageMeter を削除します。",
-         "Settings: %LocalAppData%\\ClaudeUsageMeter\\settings.json. Log: %LocalAppData%\\ClaudeUsageMeter\\logs\\app.log. To uninstall, turn off Start with Windows, exit, then delete the app folder and %LocalAppData%\\ClaudeUsageMeter."),
+         "設定: %LocalAppData%\\ClaudeUsageMeter\\settings.json\n最後に読めた値(使用率・残り・戻る時刻だけ): %LocalAppData%\\ClaudeUsageMeter\\usage.json。同じパソコンのほかのアプリが読めるように置いています。\nログ: %LocalAppData%\\ClaudeUsageMeter\\logs\\app.log\nアンインストール: 設定で「Windows の起動時に自動で起動する」をオフにしてから終了し、展開したフォルダーと %LocalAppData%\\ClaudeUsageMeter を削除します。",
+         "Settings: %LocalAppData%\\ClaudeUsageMeter\\settings.json. Last values (percentages, amounts left and reset times only), for other apps on this PC: %LocalAppData%\\ClaudeUsageMeter\\usage.json. Log: %LocalAppData%\\ClaudeUsageMeter\\logs\\app.log. To uninstall, turn off Start with Windows, exit, then delete the app folder and %LocalAppData%\\ClaudeUsageMeter."),
     };
 
     public HelpWindow()
